@@ -1,3 +1,4 @@
+import os
 from datetime import date
 from decimal import Decimal
 from sqlalchemy.exc import IntegrityError
@@ -5,11 +6,16 @@ from app import app
 from models import CapitalEntry, IngredientCategory, Product, User, db
 
 
-def init_production_db():
+def init_sqlite_db():
+    # Ensure parent folder exists if a custom SQLite path (e.g. /var/data/fakhri_bites.db) is used
+    db_uri = app.config.get("SQLALCHEMY_DATABASE_URI", "")
+    if db_uri.startswith("sqlite:////"):
+        db_file = db_uri.replace("sqlite:////", "/", 1)
+        os.makedirs(os.path.dirname(db_file), exist_ok=True)
+
     with app.app_context():
         db.create_all()
         try:
-            # 1. Seed default users if database is empty
             if not User.query.first():
                 default_users = [
                     ("admin", "0078653110", "admin"),
@@ -21,7 +27,6 @@ def init_production_db():
                     u.set_password(password)
                     db.session.add(u)
 
-            # 2. Seed products if empty
             if not Product.query.first():
                 db.session.add_all(
                     [
@@ -40,7 +45,6 @@ def init_production_db():
                     ]
                 )
 
-            # 3. Seed ingredient categories if empty
             if not IngredientCategory.query.first():
                 categories = [
                     "Ghee",
@@ -58,7 +62,6 @@ def init_production_db():
                 for name in categories:
                     db.session.add(IngredientCategory(name=name))
 
-            # 4. Seed initial capital if empty
             if not CapitalEntry.query.filter_by(entry_type="INITIAL_CAPITAL").first():
                 db.session.add(
                     CapitalEntry(
@@ -75,7 +78,7 @@ def init_production_db():
             db.session.rollback()
 
 
-init_production_db()
+init_sqlite_db()
 
 if __name__ == "__main__":
     app.run()
