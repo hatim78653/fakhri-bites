@@ -1,0 +1,711 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+
+{% block content %}
+{% set collect_pct = ((collected_sales / billed_sales) * 100) if billed_sales > 0 else 0 %}
+
+<!-- Top Header & Floating Action Controls -->
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4 reveal" style="--delay: 0ms;">
+  <div>
+    <div class="brand-sub mb-1">Financial Overview</div>
+    <h1 class="font-serif-brand fw-bold mb-1" style="font-size: clamp(1.85rem, 3vw, 2.45rem); line-height: 1.05;">
+      {{ selected_month | monthlabel }}
+    </h1>
+    <div class="small" style="color: var(--ink-secondary);">
+      <span class="num fw-semibold">{{ period_orders_count }}</span> orders &middot;
+      <span class="num fw-semibold">{{ "%.3f"|format(period_total_kg) }} kg</span> dispatched
+    </div>
+  </div>
+
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <button class="btn-gold" type="button" data-bs-toggle="offcanvas" data-bs-target="#capitalDrawer">
+      <i class="bi bi-arrow-left-right"></i><span>Settle / Capital</span>
+    </button>
+
+    <button class="btn-ghost" type="button" data-bs-toggle="offcanvas" data-bs-target="#importDrawer">
+      <i class="bi bi-upload"></i><span>Import</span>
+    </button>
+
+    {% if selected_month %}
+      <a href="{{ url_for('export_excel', month=selected_month) }}" class="btn-ghost">
+        <i class="bi bi-download"></i><span>{{ selected_month | monthlabel }} .xlsx</span>
+      </a>
+    {% endif %}
+
+    <a href="{{ url_for('export_excel') }}" class="btn-luxe">
+      <i class="bi bi-file-earmark-spreadsheet"></i><span>Backup</span>
+    </a>
+  </div>
+</div>
+
+<!-- Horizontal Month Pill Strip -->
+<div class="month-strip mb-4 reveal" style="--delay: 40ms;">
+  <a href="{{ url_for('dashboard') }}" class="month-chip {% if not selected_month %}active{% endif %}">
+    All-Time
+  </a>
+  {% for m in available_months %}
+    <a href="{{ url_for('dashboard', month=m) }}" class="month-chip {% if selected_month == m %}active{% endif %}">
+      {{ m | monthlabel }}
+    </a>
+  {% endfor %}
+</div>
+
+<!-- Row 1: Minimalist 4-Column KPI Bento Grid -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3 reveal" style="--delay: 70ms;">
+    <div class="bento-card lift p-4 h-100">
+      <div class="kpi-eyebrow">
+        <span class="status-dot dot-gold"></span>
+        Billed Sales
+      </div>
+      <div class="kpi-number num">{{ billed_sales | inr }}</div>
+      <div class="kpi-sub d-flex justify-content-between">
+        <span>Collected</span>
+        <span class="num fw-semibold text-status-green">{{ collected_sales | inr }}</span>
+      </div>
+      <div class="micro-bar" title="{{ '%.0f'|format(collect_pct) }}% Collected">
+        <div class="micro-bar-fill" data-width="{{ [collect_pct, 100]|min }}"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-6 col-xl-3 reveal" style="--delay: 120ms;">
+    <div class="bento-card lift p-4 h-100">
+      <div class="kpi-eyebrow">
+        <span class="status-dot dot-red"></span>
+        Receivables
+      </div>
+      <div class="kpi-number num {% if pending_receivables > 0 %}text-status-red{% else %}text-ink-primary{% endif %}">
+        {{ pending_receivables | inr }}
+      </div>
+      <div class="kpi-sub">
+        {% if pending_receivables > 0 %}
+          Pending payment collection
+        {% else %}
+          All bills settled
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-6 col-xl-3 reveal" style="--delay: 170ms;">
+    <div class="bento-card lift p-4 h-100">
+      <div class="kpi-eyebrow">
+        <span class="status-dot dot-wine"></span>
+        Purchases
+      </div>
+      <div class="kpi-number num">{{ total_purchases | inr }}</div>
+      <div class="kpi-sub">
+        <span class="num fw-semibold">{{ period_purchases | length }}</span> raw material bills
+      </div>
+    </div>
+  </div>
+
+  <div class="col-6 col-xl-3 reveal" style="--delay: 220ms;">
+    <div class="bento-card lift p-4 h-100">
+      <div class="kpi-eyebrow">
+        <span class="status-dot {% if net_profit_accrual >= 0 %}dot-green{% else %}dot-red{% endif %}"></span>
+        Net Profit
+      </div>
+      <div class="kpi-number num {% if net_profit_accrual >= 0 %}text-status-green{% else %}text-status-red{% endif %}">
+        {{ net_profit_accrual | inr }}
+      </div>
+      <div class="kpi-sub d-flex justify-content-between align-items-center">
+        <span>Cash: <strong class="num">{{ net_profit_cash | inr }}</strong></span>
+        <span class="pill {% if profit_margin >= 0 %}pill-green{% else %}pill-red{% endif %} num">{{ profit_margin }}%</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 2: Account Cash Vault + Partner Settlements -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-5 reveal" style="--delay: 250ms;">
+    <div class="vault-card p-4 h-100 d-flex flex-column justify-content-between">
+      <img src="{{ url_for('static', filename='img/logo.png') }}" alt="" class="vault-watermark float-gentle" onerror="this.style.display='none'">
+
+      <div>
+        <div class="vault-label mb-2">Business Account Vault &middot; All-Time</div>
+        <div class="vault-figure num">{{ account_cash_balance | inr }}</div>
+        <div class="small mt-2" style="color: rgba(250, 244, 235, 0.65);">
+          Capital &amp; Injections: <span class="num fw-semibold text-white">{{ initial_and_injections | inr }}</span>
+        </div>
+      </div>
+
+      <div class="mt-4 pt-3" style="border-top: 1px solid rgba(255,255,255,0.12);">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="vault-label">Product Split ({{ selected_month | monthlabel }})</span>
+          <div class="small num" style="color: rgba(250, 244, 235, 0.78);">
+            Online {{ payment_modes.get("ONLINE", 0) | inr }} &middot; Cash {{ payment_modes.get("CASH", 0) | inr }}
+          </div>
+        </div>
+
+        {% if product_stats %}
+          <div class="d-flex flex-column gap-2 mt-2">
+            {% for pname, stats in product_stats.items() %}
+              <div class="d-flex justify-content-between align-items-center px-3 py-2 rounded-3" style="background: rgba(255,255,255,0.06);">
+                <div>
+                  <div class="fw-semibold small text-white">{{ pname }}</div>
+                  <div class="num" style="font-size: 0.72rem; color: rgba(250,244,235,0.62);">
+                    {{ stats.orders }} orders &middot; {{ "%.3f"|format(stats.kg) }} kg
+                  </div>
+                </div>
+                <div class="fw-bold num" style="color: #f3c97a;">{{ stats.revenue | inr }}</div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="small" style="color: rgba(250,244,235,0.55);">No sales recorded in this period.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7 reveal" style="--delay: 300ms;">
+    <div class="bento-card h-100 d-flex flex-column">
+      <div class="bento-header">
+        <div>
+          <h6 class="bento-title">Partner Settlement Ledger</h6>
+          <small class="text-ink-muted">Out-of-pocket spend vs. reimbursements</small>
+        </div>
+        <button class="btn-ghost" type="button" data-bs-toggle="offcanvas" data-bs-target="#capitalDrawer">
+          <i class="bi bi-plus-lg"></i><span>Reimburse</span>
+        </button>
+      </div>
+
+      <div class="table-responsive flex-grow-1">
+        <table class="table-luxe">
+          <thead>
+            <tr>
+              <th>Partner</th>
+              <th class="text-end">{{ selected_month | monthlabel }}</th>
+              <th class="text-end">Total Spent</th>
+              <th class="text-end">Reimbursed</th>
+              <th class="text-end">Owed Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in partner_summary %}
+            <tr>
+              <td class="fw-bold">{{ p.name }}</td>
+              <td class="text-end num" style="color: var(--ink-secondary);">{{ p.period_spent | inr }}</td>
+              <td class="text-end num">{{ p.spent | inr }}</td>
+              <td class="text-end num text-status-green">{{ p.reimbursed | inr }}</td>
+              <td class="text-end">
+                <span class="pill {% if p.balance_owed > 0 %}pill-red{% else %}pill-green{% endif %} num">
+                  {{ p.balance_owed | inr }}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 3: Minimalist Visualizations -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-7 reveal" style="--delay: 330ms;">
+    <div class="bento-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h6 class="bento-title">Cashflow Trajectory</h6>
+          <small class="text-ink-muted">Monthly Sales vs. Purchases</small>
+        </div>
+        <div class="d-flex gap-3 small" style="color: var(--ink-secondary);">
+          <span><span class="status-dot dot-wine me-1"></span>Sales</span>
+          <span><span class="status-dot dot-gold me-1"></span>Purchases</span>
+        </div>
+      </div>
+      <div style="height: 240px;">
+        <canvas id="trendChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5 reveal" style="--delay: 370ms;">
+    <div class="bento-card p-4 h-100">
+      <div class="mb-3">
+        <h6 class="bento-title">Ingredient Allocation</h6>
+        <small class="text-ink-muted">{{ selected_month | monthlabel }} raw material breakdown</small>
+      </div>
+      <div style="height: 240px; position: relative;">
+        <canvas id="ingredientChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 4: Month-Wise Matrix -->
+<div class="bento-card overflow-hidden mb-4 reveal" style="--delay: 400ms;">
+  <div class="bento-header">
+    <div>
+      <h6 class="bento-title">Month-Wise Performance</h6>
+      <small class="text-ink-muted">Select any month to isolate metrics and records</small>
+    </div>
+    <span class="pill pill-neutral num">{{ monthly_breakdown | length }} Months</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table-luxe">
+      <thead>
+        <tr>
+          <th>Month</th>
+          <th class="text-end">Orders</th>
+          <th class="text-end">Weight</th>
+          <th class="text-end">Billed</th>
+          <th class="text-end">Collected</th>
+          <th class="text-end">Unpaid</th>
+          <th class="text-end">Purchases</th>
+          <th class="text-end">Net Profit</th>
+          <th class="text-end">Margin</th>
+          <th class="text-end">View</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in monthly_breakdown %}
+        <tr class="{% if selected_month == row.month %}row-active{% endif %}">
+          <td class="fw-bold">{{ row.label }}</td>
+          <td class="text-end num">{{ row.orders }}</td>
+          <td class="text-end num" style="color: var(--ink-secondary);">{{ "%.3f"|format(row.kg) }} kg</td>
+          <td class="text-end num fw-semibold">{{ row.billed | inr }}</td>
+          <td class="text-end num text-status-green">{{ row.collected | inr }}</td>
+          <td class="text-end num {% if row.pending > 0 %}text-status-red{% else %}text-ink-muted{% endif %}">
+            {{ row.pending | inr }}
+          </td>
+          <td class="text-end num">{{ row.purchases | inr }}</td>
+          <td class="text-end num fw-bold {% if row.profit_accrual >= 0 %}text-status-green{% else %}text-status-red{% endif %}">
+            {{ row.profit_accrual | inr }}
+          </td>
+          <td class="text-end">
+            <span class="pill {% if row.margin >= 0 %}pill-green{% else %}pill-red{% endif %} num">{{ row.margin }}%</span>
+          </td>
+          <td class="text-end">
+            {% if selected_month == row.month %}
+              <span class="pill pill-amber">Active</span>
+            {% else %}
+              <a href="{{ url_for('dashboard', month=row.month) }}" class="btn-ghost py-1 px-3" style="font-size: 0.75rem;">
+                Inspect
+              </a>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="10" class="text-center py-5 text-ink-muted">
+            No monthly activity yet. Add your first sale or purchase to see live analytics.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      {% if monthly_breakdown %}
+      <tfoot>
+        <tr>
+          <td>All-Time Total</td>
+          <td class="text-end num">{{ grand_totals.orders }}</td>
+          <td class="text-end num">{{ "%.3f"|format(grand_totals.kg) }} kg</td>
+          <td class="text-end num">{{ grand_totals.billed | inr }}</td>
+          <td class="text-end num text-status-green">{{ grand_totals.collected | inr }}</td>
+          <td class="text-end num text-status-red">{{ grand_totals.pending | inr }}</td>
+          <td class="text-end num">{{ grand_totals.purchases | inr }}</td>
+          <td class="text-end num {% if grand_totals.profit_accrual >= 0 %}text-status-green{% else %}text-status-red{% endif %}">
+            {{ grand_totals.profit_accrual | inr }}
+          </td>
+          <td class="text-end">-</td>
+          <td class="text-end">
+            <a href="{{ url_for('dashboard') }}" class="text-decoration-none small" style="color: var(--brand-gold);">All</a>
+          </td>
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Row 5: Detailed Tabbed Ledger for Active Period -->
+<div class="bento-card overflow-hidden reveal" style="--delay: 440ms;">
+  <div class="bento-header flex-wrap">
+    <div>
+      <h6 class="bento-title">Ledger Details &middot; {{ selected_month | monthlabel }}</h6>
+      <small class="text-ink-muted">Complete line-by-line audit</small>
+    </div>
+
+    <ul class="nav segmented-tabs" role="tablist">
+      <li class="nav-item" role="presentation">
+        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-sales" type="button">
+          Sales <span class="num opacity-75">({{ period_sales | length }})</span>
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-purchases" type="button">
+          Purchases <span class="num opacity-75">({{ period_purchases | length }})</span>
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-capital" type="button">
+          Capital <span class="num opacity-75">({{ period_capital | length }})</span>
+        </button>
+      </li>
+    </ul>
+  </div>
+
+  <div class="tab-content">
+    <div class="tab-pane fade show active" id="tab-sales">
+      <div class="table-responsive">
+        <table class="table-luxe">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Customer</th>
+              <th>Product</th>
+              <th class="text-end">Qty</th>
+              <th class="text-end">Rate</th>
+              <th class="text-end">Total</th>
+              <th class="text-center">Delivery</th>
+              <th class="text-center">Payment</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in period_sales %}
+            <tr>
+              <td class="num text-nowrap" style="color: var(--ink-secondary);">{{ s.sale_date | indate }}</td>
+              <td>
+                <div class="fw-semibold">{{ s.customer_name }}</div>
+                {% if s.notes %}<small class="text-ink-muted">{{ s.notes }}</small>{% endif %}
+              </td>
+              <td>{{ s.product.name if s.product else "-" }}</td>
+              <td class="text-end num">{{ "%.3f"|format(s.quantity_kg) }} kg</td>
+              <td class="text-end num" style="color: var(--ink-secondary);">{{ s.rate_per_kg | inr }}</td>
+              <td class="text-end num fw-bold">{{ s.total_amount | inr }}</td>
+              <td class="text-center">
+                <span class="pill {% if s.delivery_status == 'DONE' %}pill-green{% else %}pill-amber{% endif %}">
+                  {{ s.delivery_status }}
+                </span>
+              </td>
+              <td class="text-center">
+                <span class="pill {% if s.is_paid %}pill-green{% else %}pill-red{% endif %}">
+                  {{ "PAID" if s.is_paid else "UNPAID" }} &middot; {{ s.payment_mode }}
+                </span>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="text-center py-4 text-ink-muted">No sales in this period.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="tab-pane fade" id="tab-purchases">
+      <div class="table-responsive">
+        <table class="table-luxe">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Paid By</th>
+              <th>Breakdown</th>
+              <th>Notes</th>
+              <th class="text-end">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in period_purchases %}
+            <tr>
+              <td class="num text-nowrap" style="color: var(--ink-secondary);">{{ p.purchase_date | indate }}</td>
+              <td>
+                <span class="pill {% if p.paid_by == 'ACCOUNT' %}pill-neutral{% else %}pill-amber{% endif %}">
+                  {{ p.paid_by }}
+                </span>
+              </td>
+              <td>
+                <div class="d-flex flex-wrap gap-1">
+                  {% for item in p.items %}
+                    <span class="pill pill-neutral">
+                      {{ item.category.name if item.category else "Item" }}{% if item.quantity %} ({{ item.quantity }}){% endif %} &middot; <span class="num">{{ item.amount | inr }}</span>
+                    </span>
+                  {% endfor %}
+                </div>
+              </td>
+              <td class="small text-ink-muted">{{ p.notes or "-" }}</td>
+              <td class="text-end num fw-bold">{{ p.total_amount | inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center py-4 text-ink-muted">No purchases in this period.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="tab-pane fade" id="tab-capital">
+      <div class="table-responsive">
+        <table class="table-luxe">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Type</th>
+              <th>Source</th>
+              <th>Notes</th>
+              <th class="text-end">Amount</th>
+              <th class="text-end">Remove</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in period_capital %}
+            <tr>
+              <td class="num">{{ c.entry_date | indate }}</td>
+              <td><span class="pill pill-neutral">{{ c.entry_type }}</span></td>
+              <td class="fw-semibold">{{ c.partner_name }}</td>
+              <td class="small text-ink-muted">{{ c.notes or "-" }}</td>
+              <td class="text-end num fw-bold">{{ c.amount | inr }}</td>
+              <td class="text-end">
+                <form method="POST" action="{{ url_for('delete_capital', entry_id=c.id) }}" onsubmit="return confirm('Delete this entry?');">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn-icon-round" style="width: 30px; height: 30px;">
+                    <i class="bi bi-trash text-status-red" style="font-size: 0.8rem;"></i>
+                  </button>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center py-4 text-ink-muted">No capital entries in this period.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Chart Data Bridge (Clean HTML Attributes) -->
+<div
+  id="chartDataStore"
+  class="d-none"
+  data-months="{{ chart_months | tojson | forceescape }}"
+  data-sales="{{ chart_sales_data | tojson | forceescape }}"
+  data-purchases="{{ chart_purchases_data | tojson | forceescape }}"
+  data-ing-labels="{{ chart_ing_labels | tojson | forceescape }}"
+  data-ing-values="{{ chart_ing_values | tojson | forceescape }}"
+></div>
+
+<!-- Slide-Over Drawer: Capital & Partner Reimbursement -->
+<div class="offcanvas offcanvas-end offcanvas-luxe" tabindex="-1" id="capitalDrawer">
+  <div class="offcanvas-header">
+    <div>
+      <div class="brand-sub">Treasury</div>
+      <h5 class="fw-bold mb-0">Record Settlement or Capital</h5>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+  </div>
+  <div class="offcanvas-body">
+    <form method="POST" action="{{ url_for('add_capital') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="mb-3">
+        <label class="form-label">Date</label>
+        <input type="date" name="entry_date" class="form-control" value="{{ today }}" required>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Entry Type</label>
+        <select name="entry_type" class="form-select">
+          <option value="REIMBURSEMENT">Partner Reimbursement</option>
+          <option value="INJECTION">Capital Injection</option>
+          <option value="DRAWING">Owner Drawing</option>
+        </select>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Partner / Account</label>
+        <select name="partner_name" class="form-select">
+          {% for src in payment_sources %}
+            <option value="{{ src }}">{{ src }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Amount (₹)</label>
+        <input type="number" step="0.01" min="0.01" name="amount" class="form-control num" placeholder="0.00" required>
+      </div>
+
+      <div class="mb-4">
+        <label class="form-label">Notes</label>
+        <input type="text" name="notes" class="form-control" placeholder="Optional reference note">
+      </div>
+
+      <button type="submit" class="btn-luxe w-100 justify-content-center py-3">
+        Save Treasury Entry
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- Slide-Over Drawer: Excel Import -->
+<div class="offcanvas offcanvas-end offcanvas-luxe" tabindex="-1" id="importDrawer">
+  <div class="offcanvas-header">
+    <div>
+      <div class="brand-sub">Migration</div>
+      <h5 class="fw-bold mb-0">Import Excel Workbook</h5>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+  </div>
+  <div class="offcanvas-body">
+    <p class="small mb-4" style="color: var(--ink-secondary);">
+      Upload your historical <code>FAKHRI BITES.xlsx</code> containing <code>SALES</code> and <code>PURCHASE</code> sheets to import past transactions automatically.
+    </p>
+    <form method="POST" action="{{ url_for('import_excel') }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="mb-4">
+        <label class="form-label">Select .xlsx File</label>
+        <input type="file" name="excel_file" accept=".xlsx" class="form-control" required>
+      </div>
+      <button type="submit" class="btn-luxe w-100 justify-content-center py-3">
+        <i class="bi bi-cloud-upload"></i><span>Import Records</span>
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+  const store = document.getElementById("chartDataStore");
+  const months = JSON.parse(store.dataset.months || "[]");
+  const salesData = JSON.parse(store.dataset.sales || "[]");
+  const purchasesData = JSON.parse(store.dataset.purchases || "[]");
+  const ingLabels = JSON.parse(store.dataset.ingLabels || "[]");
+  const ingValues = JSON.parse(store.dataset.ingValues || "[]");
+
+  document.querySelectorAll(".micro-bar-fill[data-width]").forEach((bar) => {
+    bar.style.width = `${bar.dataset.width}%`;
+  });
+
+  let trendChart = null;
+  let ingChart = null;
+
+  function renderCharts() {
+    const cs = getComputedStyle(document.documentElement);
+    const inkMuted = cs.getPropertyValue("--ink-muted").trim() || "#9a8c85";
+    const hairline = cs.getPropertyValue("--border-hairline").trim() || "rgba(92,26,27,0.09)";
+    const wine = cs.getPropertyValue("--brand-wine").trim() || "#5c1a1b";
+    const gold = cs.getPropertyValue("--brand-gold").trim() || "#c98a2e";
+
+    if (trendChart) trendChart.destroy();
+    if (ingChart) ingChart.destroy();
+
+    const tCtx = document.getElementById("trendChart").getContext("2d");
+    const salesGrad = tCtx.createLinearGradient(0, 0, 0, 240);
+    salesGrad.addColorStop(0, wine);
+    salesGrad.addColorStop(1, "rgba(92, 26, 27, 0.35)");
+
+    const purGrad = tCtx.createLinearGradient(0, 0, 0, 240);
+    purGrad.addColorStop(0, gold);
+    purGrad.addColorStop(1, "rgba(201, 138, 46, 0.35)");
+
+    trendChart = new Chart(tCtx, {
+      type: "bar",
+      data: {
+        labels: months.length ? months : ["No Data"],
+        datasets: [
+          {
+            label: "Sales",
+            data: salesData.length ? salesData : [0],
+            backgroundColor: salesGrad,
+            borderRadius: 8,
+            borderSkipped: false,
+            maxBarThickness: 28
+          },
+          {
+            label: "Purchases",
+            data: purchasesData.length ? purchasesData : [0],
+            backgroundColor: purGrad,
+            borderRadius: 8,
+            borderSkipped: false,
+            maxBarThickness: 28
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: "#1c1412",
+            padding: 12,
+            cornerRadius: 12,
+            callbacks: {
+              label: (ctx) => ` ${ctx.dataset.label}: ₹${Number(ctx.raw).toLocaleString("en-IN")}`
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: inkMuted, font: { family: "Plus Jakarta Sans", size: 11 } }
+          },
+          y: {
+            beginAtZero: true,
+            border: { display: false },
+            grid: { color: hairline },
+            ticks: {
+              color: inkMuted,
+              font: { family: "Plus Jakarta Sans", size: 11 },
+              callback: (v) => "₹" + Number(v).toLocaleString("en-IN")
+            }
+          }
+        }
+      }
+    });
+
+    ingChart = new Chart(document.getElementById("ingredientChart"), {
+      type: "doughnut",
+      data: {
+        labels: ingLabels.length ? ingLabels : ["No Purchases"],
+        datasets: [{
+          data: ingValues.length ? ingValues : [1],
+          borderWidth: 0,
+          hoverOffset: 8,
+          backgroundColor: [
+            "#5c1a1b", "#c98a2e", "#8f3a34", "#dfb160",
+            "#3c6e5c", "#a65b4d", "#7a5c58", "#b88a44",
+            "#4f6d7a", "#9c6644", "#6b4c57"
+          ]
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "74%",
+        plugins: {
+          legend: {
+            position: "right",
+            labels: {
+              color: inkMuted,
+              usePointStyle: true,
+              pointStyle: "circle",
+              boxWidth: 8,
+              padding: 14,
+              font: { family: "Plus Jakarta Sans", size: 11 }
+            }
+          },
+          tooltip: {
+            backgroundColor: "#1c1412",
+            padding: 12,
+            cornerRadius: 12,
+            callbacks: {
+              label: (ctx) => ` ${ctx.label}: ₹${Number(ctx.raw).toLocaleString("en-IN")}`
+            }
+          }
+        }
+      }
+    });
+  }
+
+  renderCharts();
+  window.addEventListener("fb-theme-changed", renderCharts);
+</script>
+{% endblock %}

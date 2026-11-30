@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Sign In{% endblock %}
+
+{% block content %}
+<div class="login-stage">
+  <div class="login-card reveal">
+    <div class="text-center mb-4">
+      <div class="login-medallion float-gentle">
+        <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Fakhri Bites Logo" onerror="this.style.display='none'">
+      </div>
+      <h2 class="font-serif-brand fw-bold mb-1" style="font-size: 2rem;">Fakhri Bites</h2>
+      <p class="small mb-0" style="color: var(--ink-secondary); letter-spacing: 0.04em;">
+        Artisanal Sweets &middot; Private Ledger
+      </p>
+    </div>
+
+    <form method="POST" action="{{ url_for('login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="mb-3">
+        <label for="username" class="form-label">User ID</label>
+        <input type="text" class="form-control" id="username" name="username" placeholder="Enter user ID" required autofocus>
+      </div>
+
+      <div class="mb-4">
+        <label for="password" class="form-label">Password</label>
+        <input type="password" class="form-control" id="password" name="password" placeholder="Enter password" required>
+      </div>
+
+      <button type="submit" class="btn-luxe w-100 justify-content-center py-3">
+        <span>Enter Workspace</span>
+        <i class="bi bi-arrow-right"></i>
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}

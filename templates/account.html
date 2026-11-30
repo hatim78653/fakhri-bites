@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Account Security{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4 reveal" style="--delay: 0ms;">
+  <div>
+    <div class="brand-sub mb-1">Account Security</div>
+    <h1 class="font-serif-brand fw-bold mb-1" style="font-size: clamp(1.85rem, 3vw, 2.4rem); line-height: 1.05;">
+      {{ current_user.username | title }}
+    </h1>
+    <div class="small" style="color: var(--ink-secondary);">
+      Role: <span class="pill pill-amber text-uppercase">{{ current_user.role }}</span>
+    </div>
+  </div>
+
+  {% if current_user.is_admin %}
+  <a href="{{ url_for('manage_users') }}" class="btn-luxe">
+    <i class="bi bi-shield-lock"></i><span>Manage All Users</span>
+  </a>
+  {% endif %}
+</div>
+
+<div class="row g-4 mb-4">
+  <!-- Option 1: Change Password Immediately via Previous Password -->
+  <div class="col-lg-6 reveal" style="--delay: 60ms;">
+    <div class="bento-card p-4 h-100">
+      <div class="mb-3">
+        <div class="kpi-eyebrow mb-1">
+          <span class="status-dot" style="background: var(--status-green);"></span>
+          Instant Update
+        </div>
+        <h5 class="fw-bold mb-1">Change Password with Previous Password</h5>
+        <p class="small mb-0" style="color: var(--ink-secondary);">
+          Verify your current password to update your credentials immediately.
+        </p>
+      </div>
+
+      <form method="POST" action="{{ url_for('change_own_password') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="mb-3">
+          <label class="form-label">Previous (Current) Password</label>
+          <input type="password" name="current_password" class="form-control" required>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">New Password</label>
+          <input type="password" name="new_password" class="form-control" minlength="4" required>
+        </div>
+
+        <div class="mb-4">
+          <label class="form-label">Confirm New Password</label>
+          <input type="password" name="confirm_password" class="form-control" minlength="4" required>
+        </div>
+
+        <button type="submit" class="btn-luxe w-100 justify-content-center py-3">
+          <i class="bi bi-key"></i><span>Update Password Now</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Option 2: Request Admin Approval -->
+  <div class="col-lg-6 reveal" style="--delay: 120ms;">
+    <div class="bento-card p-4 h-100">
+      <div class="mb-3">
+        <div class="kpi-eyebrow mb-1">
+          <span class="status-dot" style="background: var(--brand-gold);"></span>
+          Admin Approval Flow
+        </div>
+        <h5 class="fw-bold mb-1">Request Admin Approval</h5>
+        <p class="small mb-0" style="color: var(--ink-secondary);">
+          Submit a new password without your previous password. It activates once the Admin approves it.
+        </p>
+      </div>
+
+      <form method="POST" action="{{ url_for('request_password_change') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="mb-3">
+          <label class="form-label">Desired New Password</label>
+          <input type="password" name="new_password" class="form-control" minlength="4" required>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Confirm New Password</label>
+          <input type="password" name="confirm_password" class="form-control" minlength="4" required>
+        </div>
+
+        <div class="mb-4">
+          <label class="form-label">Reason / Note (Optional)</label>
+          <input type="text" name="note" class="form-control" placeholder="e.g. Forgot previous password">
+        </div>
+
+        <button type="submit" class="btn-gold w-100 justify-content-center py-3">
+          <i class="bi bi-send-check"></i><span>Send Request to Admin</span>
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Request History -->
+{% if my_requests %}
+<div class="bento-card overflow-hidden reveal" style="--delay: 180ms;">
+  <div class="bento-header">
+    <h6 class="bento-title">Your Password Approval History</h6>
+  </div>
+  <div class="table-responsive">
+    <table class="table-luxe">
+      <thead>
+        <tr>
+          <th>Requested On</th>
+          <th>Note</th>
+          <th class="text-center">Status</th>
+          <th class="text-end">Reviewed On</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for req in my_requests %}
+        <tr>
+          <td class="num">{{ req.requested_at | indate }}</td>
+          <td style="color: var(--ink-secondary);">{{ req.note or "-" }}</td>
+          <td class="text-center">
+            <span class="pill {% if req.status == 'APPROVED' %}pill-green{% elif req.status == 'PENDING' %}pill-amber{% else %}pill-red{% endif %}">
+              {{ req.status }}
+            </span>
+          </td>
+          <td class="text-end num" style="color: var(--ink-muted);">
+            {{ req.reviewed_at | indate if req.reviewed_at else "-" }}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

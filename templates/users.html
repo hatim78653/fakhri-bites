@@ -1,0 +1,278 @@
+{% extends "base.html" %}
+{% block title %}User Management{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4 reveal" style="--delay: 0ms;">
+  <div>
+    <div class="brand-sub mb-1">Admin Control</div>
+    <h1 class="font-serif-brand fw-bold mb-1" style="font-size: clamp(1.85rem, 3vw, 2.4rem); line-height: 1.05;">
+      Users &amp; Approvals
+    </h1>
+    <div class="small" style="color: var(--ink-secondary);">
+      Manage User IDs, passwords, roles, and pending password change requests.
+    </div>
+  </div>
+
+  <button class="btn-luxe" type="button" data-bs-toggle="offcanvas" data-bs-target="#addUserDrawer">
+    <i class="bi bi-person-plus"></i><span>Add User</span>
+  </button>
+</div>
+
+<!-- Pending Password Approval Requests -->
+<div class="bento-card overflow-hidden mb-4 reveal" style="--delay: 60ms;">
+  <div class="bento-header">
+    <div>
+      <h6 class="bento-title">Pending Password Requests</h6>
+      <small style="color: var(--ink-muted);">Approve to apply the user's requested password immediately</small>
+    </div>
+    <span class="pill {% if pending_requests %}pill-red{% else %}pill-green{% endif %} num">
+      {{ pending_requests | length }} Pending
+    </span>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table-luxe">
+      <thead>
+        <tr>
+          <th>User ID</th>
+          <th>Requested Date</th>
+          <th>Note</th>
+          <th class="text-end">Decision</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for req in pending_requests %}
+        <tr>
+          <td class="fw-bold">{{ req.user.username }}</td>
+          <td class="num" style="color: var(--ink-secondary);">{{ req.requested_at | indate }}</td>
+          <td style="color: var(--ink-secondary);">{{ req.note or "-" }}</td>
+          <td class="text-end">
+            <div class="d-inline-flex gap-2">
+              <form method="POST" action="{{ url_for('review_password_request', req_id=req.id, action='approve') }}" class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="pill pill-green px-3 py-1">
+                  <i class="bi bi-check-lg"></i> Approve
+                </button>
+              </form>
+              <form method="POST" action="{{ url_for('review_password_request', req_id=req.id, action='reject') }}" class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="pill pill-red px-3 py-1">
+                  <i class="bi bi-x-lg"></i> Reject
+                </button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="4" class="text-center py-4" style="color: var(--ink-muted);">
+            No pending password requests.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- All Users Table -->
+<div class="bento-card overflow-hidden mb-4 reveal" style="--delay: 120ms;">
+  <div class="bento-header">
+    <div>
+      <h6 class="bento-title">All Accounts</h6>
+      <small style="color: var(--ink-muted);">Edit User ID and password for any account, including Admin</small>
+    </div>
+    <span class="pill pill-neutral num">{{ users | length }} Users</span>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table-luxe">
+      <thead>
+        <tr>
+          <th>User ID</th>
+          <th>Role</th>
+          <th>Created</th>
+          <th class="text-end">Manage</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr class="{% if u.id == current_user.id %}row-active{% endif %}">
+          <td class="fw-bold">
+            {{ u.username }}
+            {% if u.id == current_user.id %}
+              <span class="pill pill-amber ms-2">You</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="pill {% if u.is_admin %}pill-green{% else %}pill-neutral{% endif %} text-uppercase">
+              {{ u.role }}
+            </span>
+          </td>
+          <td class="num" style="color: var(--ink-secondary);">{{ u.created_at | indate }}</td>
+          <td class="text-end">
+            <div class="d-inline-flex align-items-center gap-2">
+              <button type="button" class="btn-ghost py-1 px-3 edit-user-btn" data-user-id="{{ u.id }}" style="font-size: 0.78rem;">
+                <i class="bi bi-pencil"></i><span>Edit ID / Password</span>
+              </button>
+
+              {% if u.id != current_user.id %}
+              <form method="POST" action="{{ url_for('delete_user', user_id=u.id) }}" onsubmit="return confirm('Delete user {{ u.username }}?');" class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn-icon-round" style="width: 32px; height: 32px;" title="Delete User">
+                  <i class="bi bi-trash" style="font-size: 0.78rem; color: var(--status-red);"></i>
+                </button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Recent Reviewed Requests -->
+{% if recent_requests %}
+<div class="bento-card overflow-hidden reveal" style="--delay: 180ms;">
+  <div class="bento-header">
+    <h6 class="bento-title">Recent Approval Log</h6>
+  </div>
+  <div class="table-responsive">
+    <table class="table-luxe">
+      <thead>
+        <tr>
+          <th>User ID</th>
+          <th>Requested</th>
+          <th>Reviewed</th>
+          <th class="text-end">Outcome</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for req in recent_requests %}
+        <tr>
+          <td class="fw-semibold">{{ req.user.username if req.user else "Deleted User" }}</td>
+          <td class="num" style="color: var(--ink-secondary);">{{ req.requested_at | indate }}</td>
+          <td class="num" style="color: var(--ink-secondary);">{{ req.reviewed_at | indate if req.reviewed_at else "-" }}</td>
+          <td class="text-end">
+            <span class="pill {% if req.status == 'APPROVED' %}pill-green{% else %}pill-red{% endif %}">
+              {{ req.status }}
+            </span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<!-- Slide-Over Drawer: Edit User ID & Password -->
+<div class="offcanvas offcanvas-end offcanvas-luxe" tabindex="-1" id="editUserDrawer">
+  <div class="offcanvas-header">
+    <div>
+      <div class="brand-sub">Credentials</div>
+      <h5 class="fw-bold mb-0" id="editUserTitle">Edit User</h5>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+  </div>
+  <div class="offcanvas-body">
+    <form method="POST" action="" id="editUserForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="mb-3">
+        <label class="form-label">User ID (Username)</label>
+        <input type="text" name="username" id="editUsernameInput" class="form-control" minlength="2" required>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">New Password</label>
+        <input type="password" name="password" id="editPasswordInput" class="form-control" minlength="4" placeholder="Leave blank to keep existing password">
+      </div>
+
+      <div class="mb-4">
+        <label class="form-label">Role</label>
+        <select name="role" id="editRoleInput" class="form-select">
+          <option value="user">User (Sales, Purchases, Dashboard)</option>
+          <option value="admin">Admin (Full Access + User Management)</option>
+        </select>
+      </div>
+
+      <button type="submit" class="btn-luxe w-100 justify-content-center py-3">
+        <span>Save Credentials</span>
+        <i class="bi bi-check2"></i>
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- Slide-Over Drawer: Add New User -->
+<div class="offcanvas offcanvas-end offcanvas-luxe" tabindex="-1" id="addUserDrawer">
+  <div class="offcanvas-header">
+    <div>
+      <div class="brand-sub">New Account</div>
+      <h5 class="fw-bold mb-0">Add User</h5>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+  </div>
+  <div class="offcanvas-body">
+    <form method="POST" action="{{ url_for('add_user') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="mb-3">
+        <label class="form-label">User ID (Username)</label>
+        <input type="text" name="username" class="form-control" minlength="2" placeholder="e.g. staff1" required>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Initial Password</label>
+        <input type="password" name="password" class="form-control" minlength="4" required>
+      </div>
+
+      <div class="mb-4">
+        <label class="form-label">Role</label>
+        <select name="role" class="form-select">
+          <option value="user">User</option>
+          <option value="admin">Admin</option>
+        </select>
+      </div>
+
+      <button type="submit" class="btn-luxe w-100 justify-content-center py-3">
+        <i class="bi bi-person-plus"></i><span>Create Account</span>
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const USERS_MAP = {
+    {% for u in users %}
+      "{{ u.id }}": {
+        editUrl: {{ url_for("edit_user", user_id=u.id) | tojson }},
+        username: {{ u.username | tojson }},
+        role: {{ u.role | tojson }}
+      }{% if not loop.last %},{% endif %}
+    {% endfor %}
+  };
+
+  const editUserDrawer = new bootstrap.Offcanvas(document.getElementById("editUserDrawer"));
+  const editUserForm = document.getElementById("editUserForm");
+
+  document.querySelectorAll(".edit-user-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const data = USERS_MAP[btn.dataset.userId];
+      if (!data) return;
+
+      editUserForm.action = data.editUrl;
+      document.getElementById("editUserTitle").textContent = `Edit ${data.username}`;
+      document.getElementById("editUsernameInput").value = data.username;
+      document.getElementById("editPasswordInput").value = "";
+      document.getElementById("editRoleInput").value = data.role;
+      editUserDrawer.show();
+    });
+  });
+</script>
+{% endblock %}

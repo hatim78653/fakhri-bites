@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Fakhri Bites{% endblock %} — Fakhri Bites</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script>
+    (function () {
+      const saved = localStorage.getItem("fb-theme") || "light";
+      document.documentElement.setAttribute("data-theme", saved);
+    })();
+  </script>
+</head>
+<body>
+  <div class="ambient-canvas" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+  </div>
+
+  {% if current_user.is_authenticated %}
+  <!-- Floating Glass Pill Header -->
+  <header class="floating-nav-wrap">
+    <nav class="floating-nav">
+      <a class="brand-cluster" href="{{ url_for('dashboard') }}">
+        <span class="brand-logo-ring">
+          <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Fakhri Bites" onerror="this.style.display='none'">
+        </span>
+        <span>
+          <span class="brand-name d-block">Fakhri Bites</span>
+          <span class="brand-sub d-block">Operations Ledger</span>
+        </span>
+      </a>
+
+      <div class="nav-pill-group desktop-nav-pills">
+        <a class="nav-pill-item {% if request.endpoint == 'dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}">
+          <i class="bi bi-grid-1x2"></i><span>Overview</span>
+        </a>
+        <a class="nav-pill-item {% if request.endpoint == 'sales' %}active{% endif %}" href="{{ url_for('sales') }}">
+          <i class="bi bi-bag-check"></i><span>Sales</span>
+        </a>
+        <a class="nav-pill-item {% if request.endpoint == 'purchases' %}active{% endif %}" href="{{ url_for('purchases') }}">
+          <i class="bi bi-receipt"></i><span>Purchases</span>
+        </a>
+        {% if current_user.is_admin %}
+        <a class="nav-pill-item {% if request.endpoint == 'manage_users' %}active{% endif %}" href="{{ url_for('manage_users') }}">
+          <i class="bi bi-shield-lock"></i><span>Users</span>
+          {% if pending_pwd_requests_count > 0 %}
+            <span class="pill pill-red py-0 px-2" style="font-size: 0.68rem;">{{ pending_pwd_requests_count }}</span>
+          {% endif %}
+        </a>
+        {% endif %}
+      </div>
+
+      <div class="d-flex align-items-center gap-2">
+        <a href="{{ url_for('account') }}" class="pill pill-neutral text-decoration-none text-capitalize" title="Account & Password Settings">
+          <span class="status-dot" style="background: var(--brand-gold);"></span>
+          <span>{{ current_user.username }}</span>
+          <i class="bi bi-key ms-1 opacity-75"></i>
+        </a>
+
+        <button type="button" class="btn-icon-round" id="themeToggleBtn" title="Switch Light / Dark Mode">
+          <i class="bi bi-moon-stars" id="themeIcon"></i>
+        </button>
+
+        <form method="POST" action="{{ url_for('logout') }}" class="m-0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn-icon-round" title="Sign Out">
+            <i class="bi bi-box-arrow-right"></i>
+          </button>
+        </form>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Mobile Floating Bottom Dock -->
+  <nav class="mobile-dock" aria-label="Mobile Navigation">
+    <a class="nav-pill-item {% if request.endpoint == 'dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}">
+      <i class="bi bi-grid-1x2"></i><span>Overview</span>
+    </a>
+    <a class="nav-pill-item {% if request.endpoint == 'sales' %}active{% endif %}" href="{{ url_for('sales') }}">
+      <i class="bi bi-bag-check"></i><span>Sales</span>
+    </a>
+    <a class="nav-pill-item {% if request.endpoint == 'purchases' %}active{% endif %}" href="{{ url_for('purchases') }}">
+      <i class="bi bi-receipt"></i><span>Purchases</span>
+    </a>
+    {% if current_user.is_admin %}
+    <a class="nav-pill-item {% if request.endpoint == 'manage_users' %}active{% endif %}" href="{{ url_for('manage_users') }}">
+      <i class="bi bi-shield-lock"></i>
+      {% if pending_pwd_requests_count > 0 %}
+        <span class="status-dot" style="background: var(--status-red);"></span>
+      {% endif %}
+    </a>
+    {% endif %}
+  </nav>
+  {% endif %}
+
+  <!-- Floating Toast Messages -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="toast-stack" id="toastStack">
+        {% for category, message in messages %}
+          <div class="toast-pill">
+            {% if category == 'success' %}
+              <i class="bi bi-check-circle-fill" style="color: var(--status-green);"></i>
+            {% elif category == 'danger' %}
+              <i class="bi bi-exclamation-circle-fill" style="color: var(--status-red);"></i>
+            {% else %}
+              <i class="bi bi-info-circle-fill" style="color: var(--brand-gold);"></i>
+            {% endif %}
+            <span class="flex-grow-1">{{ message }}</span>
+            <button type="button" class="btn-close btn-sm" style="font-size: 0.65rem;" onclick="this.parentElement.remove()"></button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <main class="{% if current_user.is_authenticated %}workspace{% endif %}">
+    {% block content %}{% endblock %}
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    (function () {
+      const btn = document.getElementById("themeToggleBtn");
+      const icon = document.getElementById("themeIcon");
+      function syncIcon() {
+        if (!icon) return;
+        const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        icon.className = isDark ? "bi bi-sun" : "bi bi-moon-stars";
+      }
+      syncIcon();
+      if (btn) {
+        btn.addEventListener("click", () => {
+          const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+          document.documentElement.setAttribute("data-theme", next);
+          localStorage.setItem("fb-theme", next);
+          syncIcon();
+          window.dispatchEvent(new CustomEvent("fb-theme-changed", { detail: { theme: next } }));
+        });
+      }
+
+      setTimeout(() => {
+        document.querySelectorAll("#toastStack .toast-pill").forEach((el) => {
+          el.style.transition = "opacity 0.4s ease, transform 0.4s ease";
+          el.style.opacity = "0";
+          el.style.transform = "translateY(10px)";
+          setTimeout(() => el.remove(), 420);
+        });
+      }, 4200);
+    })();
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,365 @@
+{% extends "base.html" %}
+{% block title %}Sales{% endblock %}
+
+{% block content %}
+<!-- Header & Primary Action -->
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4 reveal" style="--delay: 0ms;">
+  <div>
+    <div class="brand-sub mb-1">Revenue Ledger</div>
+    <h1 class="font-serif-brand fw-bold mb-1" style="font-size: clamp(1.85rem, 3vw, 2.4rem); line-height: 1.05;">
+      Sales Records
+    </h1>
+    <div class="small" style="color: var(--ink-secondary);">
+      Filtered Total: <strong class="num" style="color: var(--ink-primary);">{{ filtered_total | inr }}</strong>
+      &middot; Weight: <strong class="num">{{ "%.3f"|format(filtered_kg) }} kg</strong>
+    </div>
+  </div>
+
+  <button class="btn-luxe" type="button" id="openNewSaleBtn">
+    <i class="bi bi-plus-lg"></i><span>Record Sale</span>
+  </button>
+</div>
+
+<!-- Minimalist Filter Bar -->
+<div class="bento-card p-3 mb-4 reveal" style="--delay: 60ms;">
+  <form method="GET" action="{{ url_for('sales') }}" class="row g-2 align-items-center">
+    <div class="col-12 col-xl-4">
+      <div class="nav-pill-group w-100 justify-content-between">
+        <a href="{{ url_for('sales', status='all') }}" class="nav-pill-item flex-fill justify-content-center {% if status_filter == 'all' %}active{% endif %}">All</a>
+        <a href="{{ url_for('sales', status='pending') }}" class="nav-pill-item flex-fill justify-content-center {% if status_filter == 'pending' %}active{% endif %}">Pending</a>
+        <a href="{{ url_for('sales', status='unpaid') }}" class="nav-pill-item flex-fill justify-content-center {% if status_filter == 'unpaid' %}active{% endif %}">Unpaid</a>
+      </div>
+      <input type="hidden" name="status" value="{{ status_filter }}">
+    </div>
+
+    <div class="col-6 col-md-3 col-xl-2">
+      <input type="text" name="q" value="{{ search_q }}" class="form-control py-2" placeholder="Search customer...">
+    </div>
+
+    <div class="col-6 col-md-3 col-xl-2">
+      <select name="product_id" class="form-select py-2">
+        <option value="">All Products</option>
+        {% for p in products %}
+          <option value="{{ p.id }}" {% if product_filter == p.id %}selected{% endif %}>{{ p.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="col-6 col-md-2 col-xl-1">
+      <input type="date" name="date_from" value="{{ date_from }}" class="form-control py-2 px-2" title="From Date">
+    </div>
+
+    <div class="col-6 col-md-2 col-xl-1">
+      <input type="date" name="date_to" value="{{ date_to }}" class="form-control py-2 px-2" title="To Date">
+    </div>
+
+    <div class="col-12 col-md-2 col-xl-2 d-flex gap-2">
+      <button type="submit" class="btn-gold flex-grow-1 justify-content-center py-2">Filter</button>
+      <a href="{{ url_for('sales') }}" class="btn-icon-round" title="Reset"><i class="bi bi-arrow-counterclockwise"></i></a>
+    </div>
+  </form>
+</div>
+
+<!-- Clean Sales Ledger Table -->
+<div class="bento-card overflow-hidden reveal" style="--delay: 120ms;">
+  <div class="table-responsive">
+    <table class="table-luxe">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Customer</th>
+          <th>Product</th>
+          <th class="text-end">Weight</th>
+          <th class="text-end">Rate</th>
+          <th class="text-end">Total</th>
+          <th class="text-center">Delivery</th>
+          <th class="text-center">Mode</th>
+          <th class="text-center">Payment</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in sales %}
+        <tr class="{% if s.delivery_status == 'CANCELLED' %}opacity-50 text-decoration-line-through{% endif %}">
+          <td class="num text-nowrap" style="color: var(--ink-secondary);">{{ s.sale_date | indate }}</td>
+          <td>
+            <div class="fw-semibold">{{ s.customer_name }}</div>
+            {% if s.notes %}<small style="color: var(--ink-muted);">{{ s.notes }}</small>{% endif %}
+          </td>
+          <td>{{ s.product.name if s.product else "-" }}</td>
+          <td class="text-end num">{{ "%.3f"|format(s.quantity_kg) }} kg</td>
+          <td class="text-end num" style="color: var(--ink-secondary);">{{ s.rate_per_kg | inr }}</td>
+          <td class="text-end num fw-bold">
+            {{ s.total_amount | inr }}
+            {% if s.discount and s.discount > 0 %}
+              <div class="small fw-normal" style="color: var(--ink-muted); font-size: 0.72rem;">-{{ s.discount | inr }}</div>
+            {% endif %}
+          </td>
+          <td class="text-center">
+            <form method="POST" action="{{ url_for('toggle_sale', sale_id=s.id) }}" class="m-0">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="field" value="delivery_status">
+              <button type="submit" class="pill {% if s.delivery_status == 'DONE' %}pill-green{% elif s.delivery_status == 'PENDING' %}pill-amber{% else %}pill-neutral{% endif %}">
+                {{ s.delivery_status }}
+              </button>
+            </form>
+          </td>
+          <td class="text-center">
+            <form method="POST" action="{{ url_for('toggle_sale', sale_id=s.id) }}" class="m-0">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="field" value="payment_mode">
+              <button type="submit" class="pill pill-neutral">
+                {{ s.payment_mode }}
+              </button>
+            </form>
+          </td>
+          <td class="text-center">
+            <form method="POST" action="{{ url_for('toggle_sale', sale_id=s.id) }}" class="m-0">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="field" value="is_paid">
+              <button type="submit" class="pill {% if s.is_paid %}pill-green{% else %}pill-red{% endif %}">
+                {{ "PAID" if s.is_paid else "UNPAID" }}
+              </button>
+            </form>
+          </td>
+          <td class="text-end">
+            <div class="d-inline-flex align-items-center gap-1">
+              <button type="button" class="btn-icon-round edit-sale-btn" data-sale-id="{{ s.id }}" style="width: 30px; height: 30px;" title="Edit Sale">
+                <i class="bi bi-pencil" style="font-size: 0.75rem; color: var(--brand-gold);"></i>
+              </button>
+              <form method="POST" action="{{ url_for('delete_sale', sale_id=s.id) }}" onsubmit="return confirm('Delete this sale record?');" class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn-icon-round" style="width: 30px; height: 30px;" title="Delete Sale">
+                  <i class="bi bi-trash" style="font-size: 0.78rem; color: var(--status-red);"></i>
+                </button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="10" class="text-center py-5" style="color: var(--ink-muted);">
+            No sales records match this view. Click <strong>Record Sale</strong> to add one.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Slide-Over Drawer: Record / Edit Sale -->
+<div class="offcanvas offcanvas-end offcanvas-luxe" tabindex="-1" id="saleDrawer">
+  <div class="offcanvas-header">
+    <div>
+      <div class="brand-sub" id="saleDrawerSub">New Transaction</div>
+      <h5 class="fw-bold mb-0" id="saleDrawerTitle">Record Sale</h5>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+  </div>
+  <div class="offcanvas-body">
+    <form method="POST" action="{{ url_for('sales') }}" id="saleForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <!-- Live Price Preview Banner -->
+      <div class="vault-card p-3 mb-4">
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <div class="vault-label" id="ratePreviewText">Select weight for live rate</div>
+            <div class="vault-figure num mt-1" id="totalPreview" style="font-size: 1.7rem;">₹0.00</div>
+          </div>
+          <i class="bi bi-sparkles" style="color: var(--brand-gold); font-size: 1.4rem;"></i>
+        </div>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-6">
+          <label class="form-label">Date</label>
+          <input type="date" name="sale_date" id="saleDateInput" class="form-control" value="{{ today }}" required>
+        </div>
+
+        <div class="col-6">
+          <label class="form-label">Quantity (kg)</label>
+          <input type="number" step="0.001" min="0.001" name="quantity_kg" id="qtyInput" class="form-control num" placeholder="0.5 or 1.0" required>
+        </div>
+
+        <div class="col-12">
+          <label class="form-label">Customer Name</label>
+          <input type="text" name="customer_name" id="customerInput" class="form-control" list="customerList" placeholder="Type or select customer" required>
+          <datalist id="customerList">
+            {% for cname in past_customers %}
+              <option value="{{ cname }}">
+            {% endfor %}
+          </datalist>
+        </div>
+
+        <div class="col-12">
+          <label class="form-label">Sweet / Product</label>
+          <select name="product_id" id="productSelect" class="form-select" required>
+            {% for p in products %}
+              <option value="{{ p.id }}" data-under="{{ p.rate_under_1kg }}" data-plus="{{ p.rate_1kg_plus }}">
+                {{ p.name }} — ₹{{ p.rate_under_1kg|int }}/kg (&lt;1kg) &middot; ₹{{ p.rate_1kg_plus|int }}/kg (1kg+)
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-6">
+          <label class="form-label">Override Rate (₹/kg)</label>
+          <input type="number" step="0.01" min="0" name="custom_rate" id="customRateInput" class="form-control num" placeholder="Optional">
+        </div>
+
+        <div class="col-6">
+          <label class="form-label">Discount (₹)</label>
+          <input type="number" step="0.01" min="0" name="discount" id="discountInput" class="form-control num" value="0">
+        </div>
+
+        <div class="col-6">
+          <label class="form-label">Delivery Status</label>
+          <select name="delivery_status" id="deliveryStatusInput" class="form-select">
+            <option value="PENDING">PENDING</option>
+            <option value="DONE">DONE</option>
+            <option value="CANCELLED">CANCELLED</option>
+          </select>
+        </div>
+
+        <div class="col-6">
+          <label class="form-label">Payment Mode</label>
+          <select name="payment_mode" id="paymentModeInput" class="form-select">
+            <option value="ONLINE">ONLINE</option>
+            <option value="CASH">CASH</option>
+            <option value="NONE">NONE</option>
+          </select>
+        </div>
+
+        <div class="col-12">
+          <label class="form-label">Notes</label>
+          <input type="text" name="notes" id="saleNotesInput" class="form-control" placeholder="City, special rate reason, etc.">
+        </div>
+
+        <div class="col-12">
+          <div class="form-check form-switch py-2">
+            <input class="form-check-input" type="checkbox" role="switch" name="is_paid" id="isPaidCheck">
+            <label class="form-check-label fw-semibold small" for="isPaidCheck">Mark payment received (PAID)</label>
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" class="btn-luxe w-100 justify-content-center py-3 mt-3">
+        <span id="saleSubmitLabel">Save Sale Entry</span>
+        <i class="bi bi-check2"></i>
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const CREATE_SALE_URL = {{ url_for("sales") | tojson }};
+  const TODAY_ISO = {{ today | tojson }};
+  const SALES_MAP = {
+    {% for s in sales %}
+      "{{ s.id }}": {
+        editUrl: {{ url_for("edit_sale", sale_id=s.id) | tojson }},
+        date: {{ s.sale_date.isoformat() | tojson }},
+        customer: {{ s.customer_name | tojson }},
+        productId: {{ s.product_id | tojson }},
+        qty: {{ s.quantity_kg | float }},
+        rate: {{ s.rate_per_kg | float }},
+        discount: {{ s.discount | float }},
+        deliveryStatus: {{ s.delivery_status | tojson }},
+        paymentMode: {{ s.payment_mode | tojson }},
+        isPaid: {{ s.is_paid | tojson }},
+        notes: {{ (s.notes or "") | tojson }}
+      }{% if not loop.last %},{% endif %}
+    {% endfor %}
+  };
+
+  const saleDrawerEl = document.getElementById("saleDrawer");
+  const saleDrawer = new bootstrap.Offcanvas(saleDrawerEl);
+  const saleForm = document.getElementById("saleForm");
+
+  function updateSalePreview() {
+    const productSelect = document.getElementById("productSelect");
+    const opt = productSelect.options[productSelect.selectedIndex];
+    const qty = parseFloat(document.getElementById("qtyInput").value) || 0;
+    const customRateRaw = document.getElementById("customRateInput").value.trim();
+    const discount = parseFloat(document.getElementById("discountInput").value) || 0;
+
+    if (!opt || qty <= 0) {
+      document.getElementById("ratePreviewText").textContent = "Select weight for live rate";
+      document.getElementById("totalPreview").textContent = "₹0.00";
+      return;
+    }
+
+    const underRate = parseFloat(opt.dataset.under) || 0;
+    const plusRate = parseFloat(opt.dataset.plus) || 0;
+    let rate = qty >= 1 ? plusRate : underRate;
+    let label = qty >= 1 ? "Bulk Tier (1 kg+)" : "Standard Tier (< 1 kg)";
+
+    if (customRateRaw !== "" && !isNaN(parseFloat(customRateRaw))) {
+      rate = parseFloat(customRateRaw);
+      label = "Custom Override";
+    }
+
+    const total = Math.max(0, (rate * qty) - discount);
+    document.getElementById("ratePreviewText").textContent = `${label} · ₹${rate.toFixed(0)}/kg`;
+    document.getElementById("totalPreview").textContent = `₹${total.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  ["productSelect", "qtyInput", "customRateInput", "discountInput"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("input", updateSalePreview);
+      el.addEventListener("change", updateSalePreview);
+    }
+  });
+
+  // Open Drawer in CREATE Mode
+  document.getElementById("openNewSaleBtn").addEventListener("click", () => {
+    saleForm.action = CREATE_SALE_URL;
+    saleForm.reset();
+    document.getElementById("saleDateInput").value = TODAY_ISO;
+    document.getElementById("discountInput").value = "0";
+    document.getElementById("isPaidCheck").checked = false;
+    document.getElementById("saleDrawerSub").textContent = "New Transaction";
+    document.getElementById("saleDrawerTitle").textContent = "Record Sale";
+    document.getElementById("saleSubmitLabel").textContent = "Save Sale Entry";
+    updateSalePreview();
+    saleDrawer.show();
+  });
+
+  // Open Drawer in EDIT Mode
+  document.querySelectorAll(".edit-sale-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const data = SALES_MAP[btn.dataset.saleId];
+      if (!data) return;
+
+      saleForm.action = data.editUrl;
+      document.getElementById("saleDateInput").value = data.date;
+      document.getElementById("customerInput").value = data.customer;
+      document.getElementById("productSelect").value = String(data.productId);
+      document.getElementById("qtyInput").value = data.qty;
+      document.getElementById("discountInput").value = data.discount;
+      document.getElementById("deliveryStatusInput").value = data.deliveryStatus;
+      document.getElementById("paymentModeInput").value = data.paymentMode;
+      document.getElementById("isPaidCheck").checked = Boolean(data.isPaid);
+      document.getElementById("saleNotesInput").value = data.notes;
+
+      // Only pre-fill override rate if it differs from the standard tiered price
+      const productSelect = document.getElementById("productSelect");
+      const opt = productSelect.options[productSelect.selectedIndex];
+      const expectedRate = data.qty >= 1 ? parseFloat(opt.dataset.plus) : parseFloat(opt.dataset.under);
+      document.getElementById("customRateInput").value =
+        Math.abs(data.rate - expectedRate) > 0.01 ? data.rate : "";
+
+      document.getElementById("saleDrawerSub").textContent = "Edit Transaction";
+      document.getElementById("saleDrawerTitle").textContent = "Update Sale";
+      document.getElementById("saleSubmitLabel").textContent = "Update Sale Entry";
+      updateSalePreview();
+      saleDrawer.show();
+    });
+  });
+</script>
+{% endblock %}

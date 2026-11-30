@@ -1,0 +1,335 @@
+{% extends "base.html" %}
+{% block title %}Purchases{% endblock %}
+
+{% block content %}
+<!-- Header & Primary Actions -->
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4 reveal" style="--delay: 0ms;">
+  <div>
+    <div class="brand-sub mb-1">Procurement Ledger</div>
+    <h1 class="font-serif-brand fw-bold mb-1" style="font-size: clamp(1.85rem, 3vw, 2.4rem); line-height: 1.05;">
+      Raw Material Purchases
+    </h1>
+    <div class="small" style="color: var(--ink-secondary);">
+      Filtered Spend: <strong class="num" style="color: var(--ink-primary);">{{ filtered_total | inr }}</strong>
+      &middot; <span class="num">{{ categories | length }}</span> ingredient categories
+    </div>
+  </div>
+
+  <div class="d-flex gap-2">
+    <button class="btn-ghost" type="button" data-bs-toggle="offcanvas" data-bs-target="#categoryDrawer">
+      <i class="bi bi-tags"></i><span>Categories</span>
+    </button>
+    <button class="btn-luxe" type="button" id="openNewPurchaseBtn">
+      <i class="bi bi-plus-lg"></i><span>Log Purchase</span>
+    </button>
+  </div>
+</div>
+
+<!-- Filter Bar -->
+<div class="bento-card p-3 mb-4 reveal" style="--delay: 60ms;">
+  <form method="GET" action="{{ url_for('purchases') }}" class="row g-2 align-items-center">
+    <div class="col-12 col-md-4">
+      <div class="nav-pill-group w-100 justify-content-between">
+        <a href="{{ url_for('purchases') }}" class="nav-pill-item flex-fill justify-content-center {% if not paid_by_filter %}active{% endif %}">All</a>
+        {% for src in payment_sources %}
+          <a href="{{ url_for('purchases', paid_by=src) }}" class="nav-pill-item flex-fill justify-content-center {% if paid_by_filter == src %}active{% endif %}">{{ src|title }}</a>
+        {% endfor %}
+      </div>
+      <input type="hidden" name="paid_by" value="{{ paid_by_filter }}">
+    </div>
+
+    <div class="col-6 col-md-3">
+      <input type="date" name="date_from" value="{{ date_from }}" class="form-control py-2" title="From Date">
+    </div>
+
+    <div class="col-6 col-md-3">
+      <input type="date" name="date_to" value="{{ date_to }}" class="form-control py-2" title="To Date">
+    </div>
+
+    <div class="col-12 col-md-2 d-flex gap-2">
+      <button type="submit" class="btn-gold flex-grow-1 justify-content-center py-2">Filter</button>
+      <a href="{{ url_for('purchases') }}" class="btn-icon-round" title="Reset"><i class="bi bi-arrow-counterclockwise"></i></a>
+    </div>
+  </form>
+</div>
+
+<!-- Purchases Ledger Table -->
+<div class="bento-card overflow-hidden reveal" style="--delay: 120ms;">
+  <div class="table-responsive">
+    <table class="table-luxe">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Paid By</th>
+          <th>Ingredients &amp; Supplies</th>
+          <th>Notes</th>
+          <th class="text-end">Total Bill</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in purchases %}
+        <tr>
+          <td class="num text-nowrap" style="color: var(--ink-secondary);">{{ p.purchase_date | indate }}</td>
+          <td>
+            <span class="pill {% if p.paid_by == 'ACCOUNT' %}pill-neutral{% else %}pill-amber{% endif %}">
+              {{ p.paid_by }}
+            </span>
+          </td>
+          <td>
+            <div class="d-flex flex-wrap gap-1">
+              {% for item in p.items %}
+                <span class="pill pill-neutral">
+                  {{ item.category.name if item.category else "Item" }}{% if item.quantity %} ({{ item.quantity }}){% endif %} &middot; <span class="num">{{ item.amount | inr }}</span>
+                </span>
+              {% endfor %}
+            </div>
+          </td>
+          <td class="small" style="color: var(--ink-muted);">{{ p.notes or "-" }}</td>
+          <td class="text-end num fw-bold">{{ p.total_amount | inr }}</td>
+          <td class="text-end">
+            <div class="d-inline-flex align-items-center gap-1">
+              <button type="button" class="btn-icon-round edit-purchase-btn" data-purchase-id="{{ p.id }}" style="width: 30px; height: 30px;" title="Edit Purchase">
+                <i class="bi bi-pencil" style="font-size: 0.75rem; color: var(--brand-gold);"></i>
+              </button>
+              <form method="POST" action="{{ url_for('delete_purchase', purchase_id=p.id) }}" onsubmit="return confirm('Delete this purchase and its items?');" class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn-icon-round" style="width: 30px; height: 30px;" title="Delete Purchase">
+                  <i class="bi bi-trash" style="font-size: 0.78rem; color: var(--status-red);"></i>
+                </button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6" class="text-center py-5" style="color: var(--ink-muted);">
+            No purchase bills logged yet. Click <strong>Log Purchase</strong> to record ingredients.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Reusable Single Ingredient Row Template -->
+<template id="purchaseRowTemplate">
+  <div class="p-2 rounded-3 purchase-item-row" style="background: var(--bg-subtle); border: 1px solid var(--border-hairline);">
+    <div class="row g-2 align-items-center">
+      <div class="col-12 d-flex gap-2">
+        <select name="category_id[]" class="form-select" required>
+          <option value="">-- Select Ingredient --</option>
+          {% for cat in categories %}
+            <option value="{{ cat.id }}">{{ cat.name }}</option>
+          {% endfor %}
+        </select>
+        <button type="button" class="btn-icon-round remove-row-btn flex-shrink-0" title="Remove">
+          <i class="bi bi-x-lg" style="font-size: 0.75rem;"></i>
+        </button>
+      </div>
+      <div class="col-6">
+        <input type="text" name="quantity[]" class="form-control py-2" placeholder="Qty (e.g. 2 kg)">
+      </div>
+      <div class="col-6">
+        <input type="number" step="0.01" min="0.01" name="amount[]" class="form-control py-2 num item-amount" placeholder="Amount (₹)" required>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- Slide-Over Drawer: Log / Edit Purchase -->
+<div class="offcanvas offcanvas-end offcanvas-luxe" tabindex="-1" id="purchaseDrawer">
+  <div class="offcanvas-header">
+    <div>
+      <div class="brand-sub" id="purchaseDrawerSub">Expense Entry</div>
+      <h5 class="fw-bold mb-0" id="purchaseDrawerTitle">Log Purchase Bill</h5>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+  </div>
+  <div class="offcanvas-body">
+    <form method="POST" action="{{ url_for('purchases') }}" id="purchaseForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <!-- Live Bill Total Preview -->
+      <div class="vault-card p-3 mb-4">
+        <div class="vault-label">Live Bill Total</div>
+        <div class="vault-figure num mt-1" id="purchaseTotalPreview" style="font-size: 1.7rem;">₹0.00</div>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-6">
+          <label class="form-label">Date</label>
+          <input type="date" name="purchase_date" id="purchaseDateInput" class="form-control" value="{{ today }}" required>
+        </div>
+        <div class="col-6">
+          <label class="form-label">Paid By</label>
+          <select name="paid_by" id="paidByInput" class="form-select" required>
+            {% for src in payment_sources %}
+              <option value="{{ src }}">{{ src }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Supplier / Notes</label>
+          <input type="text" name="notes" id="purchaseNotesInput" class="form-control" placeholder="Shop name or reference note (optional)">
+        </div>
+      </div>
+
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <label class="form-label mb-0">Ingredients / Items</label>
+        <button type="button" class="btn-ghost py-1 px-3" id="addRowBtn" style="font-size: 0.75rem;">
+          <i class="bi bi-plus-lg"></i><span>Add Line</span>
+        </button>
+      </div>
+
+      <div id="purchaseItemsContainer" class="d-flex flex-column gap-2 mb-4"></div>
+
+      <button type="submit" class="btn-luxe w-100 justify-content-center py-3">
+        <span id="purchaseSubmitLabel">Save Purchase Bill</span>
+        <i class="bi bi-check2"></i>
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- Slide-Over Drawer: Manage Categories -->
+<div class="offcanvas offcanvas-end offcanvas-luxe" tabindex="-1" id="categoryDrawer">
+  <div class="offcanvas-header">
+    <div>
+      <div class="brand-sub">Supplies</div>
+      <h5 class="fw-bold mb-0">Ingredient Categories</h5>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+  </div>
+  <div class="offcanvas-body">
+    <form method="POST" action="{{ url_for('add_category') }}" class="mb-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="form-label">New Category Name</label>
+      <div class="d-flex gap-2">
+        <input type="text" name="name" class="form-control" placeholder="e.g. Elaichi, Courier, Labels" required>
+        <button type="submit" class="btn-gold flex-shrink-0">Add</button>
+      </div>
+    </form>
+
+    <div class="form-label mb-2">Active Categories ({{ categories | length }})</div>
+    <div class="d-flex flex-wrap gap-2">
+      {% for cat in categories %}
+        <span class="pill pill-neutral py-2 px-3">{{ cat.name }}</span>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const CREATE_PURCHASE_URL = {{ url_for("purchases") | tojson }};
+  const TODAY_ISO = {{ today | tojson }};
+  const PURCHASES_MAP = {
+    {% for p in purchases %}
+      "{{ p.id }}": {
+        editUrl: {{ url_for("edit_purchase", purchase_id=p.id) | tojson }},
+        date: {{ p.purchase_date.isoformat() | tojson }},
+        paidBy: {{ p.paid_by | tojson }},
+        notes: {{ (p.notes or "") | tojson }},
+        items: [
+          {% for item in p.items %}
+            {
+              categoryId: {{ item.category_id | tojson }},
+              quantity: {{ (item.quantity or "") | tojson }},
+              amount: {{ item.amount | float }}
+            }{% if not loop.last %},{% endif %}
+          {% endfor %}
+        ]
+      }{% if not loop.last %},{% endif %}
+    {% endfor %}
+  };
+
+  const purchaseDrawerEl = document.getElementById("purchaseDrawer");
+  const purchaseDrawer = new bootstrap.Offcanvas(purchaseDrawerEl);
+  const purchaseForm = document.getElementById("purchaseForm");
+  const container = document.getElementById("purchaseItemsContainer");
+  const rowTemplate = document.getElementById("purchaseRowTemplate");
+
+  function updatePurchaseTotal() {
+    let total = 0;
+    container.querySelectorAll(".item-amount").forEach((input) => {
+      total += parseFloat(input.value) || 0;
+    });
+    document.getElementById("purchaseTotalPreview").textContent =
+      `₹${total.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  function appendItemRow(itemData = null) {
+    const fragment = rowTemplate.content.cloneNode(true);
+    const row = fragment.querySelector(".purchase-item-row");
+    const select = row.querySelector("select");
+    const qtyInput = row.querySelector('input[name="quantity[]"]');
+    const amtInput = row.querySelector(".item-amount");
+
+    if (itemData) {
+      select.value = String(itemData.categoryId);
+      qtyInput.value = itemData.quantity || "";
+      amtInput.value = itemData.amount;
+    }
+
+    amtInput.addEventListener("input", updatePurchaseTotal);
+    row.querySelector(".remove-row-btn").addEventListener("click", () => {
+      if (container.querySelectorAll(".purchase-item-row").length > 1) {
+        row.remove();
+        updatePurchaseTotal();
+      }
+    });
+
+    container.appendChild(row);
+  }
+
+  document.getElementById("addRowBtn").addEventListener("click", () => {
+    appendItemRow();
+  });
+
+  // Open Drawer in CREATE Mode
+  document.getElementById("openNewPurchaseBtn").addEventListener("click", () => {
+    purchaseForm.action = CREATE_PURCHASE_URL;
+    purchaseForm.reset();
+    document.getElementById("purchaseDateInput").value = TODAY_ISO;
+    container.innerHTML = "";
+    appendItemRow();
+    document.getElementById("purchaseDrawerSub").textContent = "Expense Entry";
+    document.getElementById("purchaseDrawerTitle").textContent = "Log Purchase Bill";
+    document.getElementById("purchaseSubmitLabel").textContent = "Save Purchase Bill";
+    updatePurchaseTotal();
+    purchaseDrawer.show();
+  });
+
+  // Open Drawer in EDIT Mode
+  document.querySelectorAll(".edit-purchase-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const data = PURCHASES_MAP[btn.dataset.purchaseId];
+      if (!data) return;
+
+      purchaseForm.action = data.editUrl;
+      document.getElementById("purchaseDateInput").value = data.date;
+      document.getElementById("paidByInput").value = data.paidBy;
+      document.getElementById("purchaseNotesInput").value = data.notes;
+
+      container.innerHTML = "";
+      if (data.items && data.items.length > 0) {
+        data.items.forEach((item) => appendItemRow(item));
+      } else {
+        appendItemRow();
+      }
+
+      document.getElementById("purchaseDrawerSub").textContent = "Edit Expense";
+      document.getElementById("purchaseDrawerTitle").textContent = "Update Purchase Bill";
+      document.getElementById("purchaseSubmitLabel").textContent = "Update Purchase Bill";
+      updatePurchaseTotal();
+      purchaseDrawer.show();
+    });
+  });
+
+  // Initialize one default empty row on page load
+  appendItemRow();
+</script>
+{% endblock %}
